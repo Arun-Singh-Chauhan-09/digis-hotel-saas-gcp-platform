@@ -1,0 +1,30 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-latest-tag
+  annotations:
+    policies.kyverno.io/description: >-
+      ":latest" makes a rollback impossible to reason about. Every image needs an explicit tag.
+spec:
+  background: true
+  rules:
+    - name: explicit-tag
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["hotel"]
+      validate:
+        failureAction: Enforce
+        message: "Use an explicit image tag, not :latest or no tag."
+        foreach:
+          - list: "request.object.spec.[containers, initContainers][]"
+            deny:
+              conditions:
+                any:
+                  - key: "{{ element.image }}"
+                    operator: Equals
+                    value: "*:latest"
+                  - key: "{{ contains(element.image, ':') }}"
+                    operator: Equals
+                    value: false

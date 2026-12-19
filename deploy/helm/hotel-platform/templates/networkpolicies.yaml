@@ -1,0 +1,194 @@
+{{- if .Values.networkPolicies.enabled }}
+{{- $mon := .Values.networkPolicies.monitoringNamespace }}
+{{- $gcp := include "hp.isGcp" . }}
+# Default: nothing in, nothing out. Every allowed flow below is explicit.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: guest-api
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "hp.selector" "guest-api" | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    # Public traffic arrives through the ingress/gateway namespace; on kind via port-forward.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              hotel-platform/ingress: "true"
+        {{- if .Values.simulator.enabled }}
+        - podSelector:
+            matchLabels:
+              {{- include "hp.selector" "pms-simulator" | nindent 14 }}
+        {{- end }}
+      ports:
+        - { protocol: TCP, port: 8080 }
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $mon }}
+      ports:
+        - { protocol: TCP, port: 8080 }
+  egress:
+    {{- if $gcp }}
+    # Google APIs (Pub/Sub, Cloud SQL Admin) and the GKE metadata server for Workload Identity.
+    - ports:
+        - { protocol: TCP, port: 443 }
+    - to:
+        - ipBlock: { cidr: 169.254.169.252/32 }
+        - ipBlock: { cidr: 169.254.169.254/32 }
+      ports:
+        - { protocol: TCP, port: 80 }
+        - { protocol: TCP, port: 988 }
+    - ports:
+        - { protocol: TCP, port: 3307 }
+    {{- else }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "hp.selector" "postgres" | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: 5432 }
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "hp.selector" "pubsub-emulator" | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: 8085 }
+    {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pms-sync-worker
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "hp.selector" "pms-sync-worker" | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $mon }}
+      ports:
+        - { protocol: TCP, port: 9000 }
+  egress:
+    {{- if $gcp }}
+    # Google APIs, the hotel PMS APIs (HTTPS), metadata server, Cloud SQL proxy.
+    - ports:
+        - { protocol: TCP, port: 443 }
+    - to:
+        - ipBlock: { cidr: 169.254.169.252/32 }
+        - ipBlock: { cidr: 169.254.169.254/32 }
+      ports:
+        - { protocol: TCP, port: 80 }
+        - { protocol: TCP, port: 988 }
+    - ports:
+        - { protocol: TCP, port: 3307 }
+    {{- else }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "hp.selector" "postgres" | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: 5432 }
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "hp.selector" "pubsub-emulator" | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: 8085 }
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "hp.selector" "pms-simulator" | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: 8080 }
+    {{- end }}
+{{- if not $gcp }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: local-dependencies
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: ["postgres", "pubsub-emulator"]
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: ["guest-api", "pms-sync-worker"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pms-simulator
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "hp.selector" "pms-simulator" | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "hp.selector" "pms-sync-worker" | nindent 14 }}
+        - namespaceSelector:
+            matchLabels:
+              hotel-platform/ingress: "true"
+      ports:
+        - { protocol: TCP, port: 8080 }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "hp.selector" "guest-api" | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: 8080 }
+{{- end }}
+{{- end }}

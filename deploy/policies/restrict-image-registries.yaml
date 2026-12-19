@@ -1,0 +1,34 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: restrict-image-registries
+  annotations:
+    policies.kyverno.io/description: >-
+      Only our Artifact Registry, locally built images and a short list of pinned
+      third-party images may run in the hotel namespace.
+spec:
+  background: true
+  rules:
+    - name: allowed-registries
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["hotel"]
+      validate:
+        failureAction: Enforce
+        message: "Image registry not allowed in the hotel namespace."
+        foreach:
+          - list: "request.object.spec.[containers, initContainers][]"
+            deny:
+              conditions:
+                all:
+                  - key: "{{ element.image }}"
+                    operator: AnyNotIn
+                    value:
+                      - "hotel/*"
+                      - "europe-west1-docker.pkg.dev/*"
+                      - "docker.io/library/postgres:*"
+                      - "gcr.io/google.com/cloudsdktool/google-cloud-cli:*"
+                      - "gcr.io/cloud-sql-connectors/cloud-sql-proxy:*"
+                      - "registry.k8s.io/kubectl:*"

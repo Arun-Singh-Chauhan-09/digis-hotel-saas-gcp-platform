@@ -1,0 +1,148 @@
+{{- $v := .Values.guestApi }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: guest-api
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+    {{- include "hp.selector" "guest-api" | nindent 4 }}
+spec:
+  {{- if not $v.hpa.enabled }}
+  replicas: {{ $v.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels:
+      {{- include "hp.selector" "guest-api" | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hp.labels" . | nindent 8 }}
+        {{- include "hp.selector" "guest-api" | nindent 8 }}
+    spec:
+      serviceAccountName: guest-api
+      securityContext:
+        {{- include "hp.podSecurity" . | nindent 8 }}
+      {{- with .Values.global.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "hp.selector" "guest-api" | nindent 14 }}
+      terminationGracePeriodSeconds: 30
+      {{- if include "hp.isGcp" . }}
+      initContainers:
+        {{- include "hp.cloudSqlProxy" . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: guest-api
+          image: "{{ $v.image.repository }}:{{ $v.image.tag }}"
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            {{- include "hp.backendEnv" (list . .Values.gcp.serviceAccounts.api) | nindent 12 }}
+            - name: PUBSUB_TOPIC
+              value: {{ .Values.pubsub.topic | quote }}
+            - name: DB_POOL_MAX
+              value: {{ $v.dbPoolMax | quote }}
+            - name: RATE_LIMIT_RPS
+              value: {{ $v.rateLimit.rps | quote }}
+            - name: RATE_LIMIT_BURST
+              value: {{ $v.rateLimit.burst | quote }}
+            - name: EXTRA_LATENCY_MS
+              value: {{ $v.extraLatencyMs | quote }}
+            - name: HOTEL_API_KEY_HASHES_JSON
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name }}
+                  key: HOTEL_API_KEY_HASHES_JSON
+            - name: PMS_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name }}
+                  key: PMS_WEBHOOK_SECRET
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          securityContext:
+            {{- include "hp.containerSecurity" . | nindent 12 }}
+          resources:
+            {{- toYaml $v.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: guest-api
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+    {{- include "hp.selector" "guest-api" | nindent 4 }}
+spec:
+  selector:
+    {{- include "hp.selector" "guest-api" | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: guest-api
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "hp.selector" "guest-api" | nindent 6 }}
+{{- if $v.hpa.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: guest-api
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: guest-api
+  minReplicas: {{ $v.hpa.minReplicas }}
+  maxReplicas: {{ $v.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $v.hpa.cpuTargetPercent }}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+{{- end }}

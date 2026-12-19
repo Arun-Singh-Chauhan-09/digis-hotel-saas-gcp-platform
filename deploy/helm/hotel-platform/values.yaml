@@ -1,0 +1,116 @@
+# Defaults are the local (kind) setup. values-dev.yaml / values-prod.yaml override for GKE.
+global:
+  platform: local          # local | gcp
+  imagePullPolicy: IfNotPresent
+  nodeSelector: {}
+
+gcp:
+  projectId: ""
+  cloudSqlConnectionName: ""
+  # Google service account emails from `terraform output`, bound via Workload Identity
+  serviceAccounts:
+    api: ""
+    worker: ""
+
+database:
+  name: hotel
+  # Postgres max_connections. Local Postgres is started with this value; on GCP it must
+  # match db_max_connections in Terraform.
+  maxConnections: 40
+  reservedConnections: 5   # superuser / admin / migrations
+  # The chart refuses to render if pods x pool size could exceed the budget (drill 04).
+  # Only set this to true to reproduce the drill.
+  skipConnectionBudgetCheck: false
+
+pubsub:
+  project: local-project
+  topic: pms-events
+  subscription: pms-events-sync
+  dlqTopic: pms-events-dlq
+  dlqSubscription: pms-events-dlq-sub
+
+secrets:
+  # Secret with HOTEL_API_KEY_HASHES_JSON and PMS_WEBHOOK_SECRET (+ POSTGRES_PASSWORD locally).
+  # Local: created by kind/bootstrap.sh. GCP: synced from Secret Manager by External Secrets.
+  name: hotel-platform-secrets
+  externalSecret:
+    enabled: false
+    storeName: gcp-secret-manager
+    refreshInterval: 1h
+
+guestApi:
+  image:
+    repository: hotel/guest-api
+    tag: local
+  replicas: 2
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 4
+    cpuTargetPercent: 70
+  dbPoolMax: 5
+  rateLimit:
+    rps: 20
+    burst: 40
+  extraLatencyMs: 0        # drill 03 only
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+
+worker:
+  image:
+    repository: hotel/pms-sync-worker
+    tag: local
+  replicas: 1
+  dbPoolMax: 3
+  maxAttempts: 5
+  maxInFlight: 10
+  pmsBaseUrl: http://pms-simulator:8080
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 300m, memory: 256Mi }
+
+simulator:
+  enabled: true
+  image:
+    repository: hotel/pms-simulator
+    tag: local
+  resources:
+    requests: { cpu: 25m, memory: 64Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+
+postgres:
+  enabled: true
+  image: docker.io/library/postgres:16.6-alpine
+  storage: 1Gi
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+
+pubsubEmulator:
+  enabled: true
+  image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 768Mi }
+
+cloudSqlProxy:
+  image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.14.3
+  resources:
+    requests: { cpu: 25m, memory: 32Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+
+monitoring:
+  enabled: true
+
+networkPolicies:
+  enabled: true
+  monitoringNamespace: monitoring
+
+nightlyScaleDown:
+  enabled: false
+  image: registry.k8s.io/kubectl:v1.31.4
+  timeZone: Europe/Berlin
+  downSchedule: "0 20 * * 1-5"
+  upSchedule: "0 7 * * 1-5"
+  upReplicas: 2

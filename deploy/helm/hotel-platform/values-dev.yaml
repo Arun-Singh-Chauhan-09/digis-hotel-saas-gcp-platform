@@ -1,0 +1,35 @@
+global:
+  platform: gcp
+  imagePullPolicy: IfNotPresent
+  nodeSelector:
+    pool: apps
+gcp:
+  projectId: your-gcp-project
+  cloudSqlConnectionName: your-gcp-project:europe-west1:hotel-dev-pg
+  serviceAccounts:
+    api: hotel-dev-api@your-gcp-project.iam.gserviceaccount.com
+    worker: hotel-dev-worker@your-gcp-project.iam.gserviceaccount.com
+database:
+  maxConnections: 50
+pubsub:
+  project: your-gcp-project
+secrets:
+  externalSecret:
+    enabled: true
+guestApi:
+  image:
+    repository: europe-west1-docker.pkg.dev/your-gcp-project/hotel/guest-api
+    tag: "0.1.0"
+worker:
+  image:
+    repository: europe-west1-docker.pkg.dev/your-gcp-project/hotel/pms-sync-worker
+    tag: "0.1.0"
+  pmsBaseUrl: https://pms-sandbox.example.com
+simulator:
+  enabled: false
+postgres:
+  enabled: false
+pubsubEmulator:
+  enabled: false
+nightlyScaleDown:
+  enabled: true

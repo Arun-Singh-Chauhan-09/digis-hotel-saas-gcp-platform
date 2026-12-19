@@ -1,0 +1,14 @@
+{{- /*
+Connection budget (drill 04). Worst case every guest-api pod at HPA max and every worker
+holds a full pool. If that can exceed what Postgres allows, new pods fail with
+"too many clients" exactly when traffic peaks. Fail the render instead.
+*/ -}}
+{{- $api := mul (ternary .Values.guestApi.hpa.maxReplicas .Values.guestApi.replicas .Values.guestApi.hpa.enabled) .Values.guestApi.dbPoolMax -}}
+{{- $worker := mul .Values.worker.replicas .Values.worker.dbPoolMax -}}
+{{- $budget := sub .Values.database.maxConnections .Values.database.reservedConnections -}}
+{{- if and (gt (add $api $worker) $budget) (not .Values.database.skipConnectionBudgetCheck) -}}
+{{- fail (printf "DB connection budget exceeded: guest-api %d + worker %d = %d > %d (max_connections %d - reserved %d). Lower dbPoolMax or maxReplicas, or raise max_connections." $api $worker (add $api $worker) $budget (int .Values.database.maxConnections) (int .Values.database.reservedConnections)) -}}
+{{- end -}}
+{{- if and (eq .Values.global.platform "gcp") (or .Values.postgres.enabled .Values.pubsubEmulator.enabled .Values.simulator.enabled) -}}
+{{- fail "postgres, pubsubEmulator and simulator are local-only; disable them for platform=gcp" -}}
+{{- end -}}

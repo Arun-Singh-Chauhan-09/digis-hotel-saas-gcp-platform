@@ -1,0 +1,19 @@
+# App of apps for the local environment: kubectl apply -f deploy/argocd/root-local.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  source:
+    repoURL: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform
+    targetRevision: main
+    path: deploy/argocd/overlays/local
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

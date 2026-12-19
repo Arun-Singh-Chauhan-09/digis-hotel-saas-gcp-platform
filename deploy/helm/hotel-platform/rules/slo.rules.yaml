@@ -1,0 +1,169 @@
+# SLOs (30-day window)
+#   guest-api availability: 99.5% of requests are not 5xx   -> error budget 0.5%
+#   guest-api latency:      99% of requests finish < 300 ms  -> slow budget 1%
+#   pms sync freshness:     p95 event-to-applied lag < 5 min
+# Burn-rate alerts follow the Google SRE workbook multi-window pattern:
+#   page   when 2% of the monthly budget burns in 1h  (14.4x, checked over 1h AND 5m)
+#   ticket when 5% burns in 6h                         (6x,   checked over 6h AND 30m)
+# Unit tests: deploy/observability/tests/slo_test.yaml (promtool test rules).
+groups:
+  - name: guest-api-slo-recording
+    interval: 30s
+    rules:
+      - record: guest_api:request_errors:ratio_rate5m
+        expr: |
+          sum(rate(http_requests_total{job="guest-api",code=~"5.."}[5m]))
+          /
+          sum(rate(http_requests_total{job="guest-api"}[5m]))
+      - record: guest_api:slow_requests:ratio_rate5m
+        expr: |
+          1 - (
+            sum(rate(http_request_duration_seconds_bucket{job="guest-api",le="0.3"}[5m]))
+            /
+            sum(rate(http_request_duration_seconds_count{job="guest-api"}[5m]))
+          )
+      - record: guest_api:request_errors:ratio_rate30m
+        expr: |
+          sum(rate(http_requests_total{job="guest-api",code=~"5.."}[30m]))
+          /
+          sum(rate(http_requests_total{job="guest-api"}[30m]))
+      - record: guest_api:slow_requests:ratio_rate30m
+        expr: |
+          1 - (
+            sum(rate(http_request_duration_seconds_bucket{job="guest-api",le="0.3"}[30m]))
+            /
+            sum(rate(http_request_duration_seconds_count{job="guest-api"}[30m]))
+          )
+      - record: guest_api:request_errors:ratio_rate1h
+        expr: |
+          sum(rate(http_requests_total{job="guest-api",code=~"5.."}[1h]))
+          /
+          sum(rate(http_requests_total{job="guest-api"}[1h]))
+      - record: guest_api:slow_requests:ratio_rate1h
+        expr: |
+          1 - (
+            sum(rate(http_request_duration_seconds_bucket{job="guest-api",le="0.3"}[1h]))
+            /
+            sum(rate(http_request_duration_seconds_count{job="guest-api"}[1h]))
+          )
+      - record: guest_api:request_errors:ratio_rate6h
+        expr: |
+          sum(rate(http_requests_total{job="guest-api",code=~"5.."}[6h]))
+          /
+          sum(rate(http_requests_total{job="guest-api"}[6h]))
+      - record: guest_api:slow_requests:ratio_rate6h
+        expr: |
+          1 - (
+            sum(rate(http_request_duration_seconds_bucket{job="guest-api",le="0.3"}[6h]))
+            /
+            sum(rate(http_request_duration_seconds_count{job="guest-api"}[6h]))
+          )
+
+  - name: guest-api-slo-alerts
+    rules:
+      - alert: GuestApiErrorBudgetBurnFast
+        expr: |
+          guest_api:request_errors:ratio_rate1h > (14.4 * 0.005)
+          and
+          guest_api:request_errors:ratio_rate5m > (14.4 * 0.005)
+        for: 2m
+        labels:
+          severity: page
+          slo: availability
+        annotations:
+          summary: guest-api is burning its error budget 14x too fast
+          runbook_url: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform/blob/main/docs/runbooks/guest-api-errors.md
+      - alert: GuestApiErrorBudgetBurnSlow
+        expr: |
+          guest_api:request_errors:ratio_rate6h > (6 * 0.005)
+          and
+          guest_api:request_errors:ratio_rate30m > (6 * 0.005)
+        for: 15m
+        labels:
+          severity: ticket
+          slo: availability
+        annotations:
+          summary: guest-api is burning its error budget 6x too fast
+          runbook_url: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform/blob/main/docs/runbooks/guest-api-errors.md
+      - alert: GuestApiLatencyBudgetBurnFast
+        expr: |
+          guest_api:slow_requests:ratio_rate1h > (14.4 * 0.01)
+          and
+          guest_api:slow_requests:ratio_rate5m > (14.4 * 0.01)
+        for: 2m
+        labels:
+          severity: page
+          slo: latency
+        annotations:
+          summary: guest-api requests over 300 ms are burning the latency budget 14x too fast
+          runbook_url: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform/blob/main/docs/runbooks/guest-api-latency.md
+      - alert: GuestApiLatencyBudgetBurnSlow
+        expr: |
+          guest_api:slow_requests:ratio_rate6h > (6 * 0.01)
+          and
+          guest_api:slow_requests:ratio_rate30m > (6 * 0.01)
+        for: 15m
+        labels:
+          severity: ticket
+          slo: latency
+        annotations:
+          summary: guest-api requests over 300 ms are burning the latency budget 6x too fast
+          runbook_url: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform/blob/main/docs/runbooks/guest-api-latency.md
+
+  - name: pms-sync-alerts
+    rules:
+      - alert: PmsSyncLagHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(pms_sync_lag_seconds_bucket{job="pms-sync-worker"}[10m]))) > 300
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: Bookings from hotel PMSs are reaching the platform more than 5 minutes late (p95)
+          runbook_url: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform/blob/main/docs/runbooks/pms-sync-lag.md
+      - alert: PmsSyncRetriesHigh
+        expr: |
+          sum(rate(pms_sync_events_total{job="pms-sync-worker",result="retry"}[10m]))
+          /
+          sum(rate(pms_sync_events_total{job="pms-sync-worker"}[10m])) > 0.2
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: More than 20% of PMS events need a retry; a PMS is probably degraded
+          runbook_url: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform/blob/main/docs/runbooks/pms-sync-lag.md
+      - alert: PmsEventsDeadLettered
+        expr: |
+          sum(increase(pms_sync_events_total{job="pms-sync-worker",result="dead_letter"}[15m])) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: PMS events were moved to the dead-letter topic and need a replay
+          runbook_url: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform/blob/main/docs/runbooks/pms-dead-letters.md
+      - alert: PmsSyncWorkerDown
+        expr: absent(up{job="pms-sync-worker"} == 1)
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: No pms-sync-worker is up; PMS bookings are queuing in Pub/Sub
+          runbook_url: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform/blob/main/docs/runbooks/pms-sync-lag.md
+
+  - name: guest-api-capacity
+    rules:
+      - alert: GuestApiDbPoolSaturated
+        expr: max(guest_api_db_pool_waiting{job="guest-api"}) > 0
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: guest-api requests are queueing for a database connection
+          runbook_url: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform/blob/main/docs/runbooks/db-connections.md
+      - alert: GuestApiTenantThrottled
+        expr: sum(rate(guest_api_rate_limited_total{job="guest-api"}[5m])) > 1
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: A hotel is being rate limited continuously; check which one in Loki
+          runbook_url: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform/blob/main/docs/runbooks/noisy-tenant.md

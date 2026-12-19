@@ -1,0 +1,30 @@
+# Restricts what these apps may deploy and from where.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: hotel-platform
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: Hotel platform and its observability/policy add-ons
+  sourceRepos:
+    - https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform
+    - https://prometheus-community.github.io/helm-charts
+    - https://grafana.github.io/helm-charts
+    - https://kyverno.github.io/kyverno
+    - https://charts.external-secrets.io
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: hotel
+    - server: https://kubernetes.default.svc
+      namespace: monitoring
+    - server: https://kubernetes.default.svc
+      namespace: kyverno
+    - server: https://kubernetes.default.svc
+      namespace: external-secrets
+    - server: https://kubernetes.default.svc
+      namespace: kube-system
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"

@@ -1,0 +1,25 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-readonly-rootfs
+  annotations:
+    policies.kyverno.io/description: >-
+      Pod Security "restricted" already enforces non-root and dropped capabilities.
+      This adds the one thing it doesn't: a read-only root filesystem.
+spec:
+  background: true
+  rules:
+    - name: readonly-root
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["hotel"]
+      validate:
+        failureAction: Enforce
+        message: "Set securityContext.readOnlyRootFilesystem: true and mount an emptyDir for scratch space."
+        pattern:
+          spec:
+            containers:
+              - securityContext:
+                  readOnlyRootFilesystem: true

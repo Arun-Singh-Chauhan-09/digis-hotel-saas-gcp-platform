@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-config
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  project: hotel-platform
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: external-secrets
+  source:
+    repoURL: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform
+    targetRevision: main
+    path: deploy/platform/external-secrets
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

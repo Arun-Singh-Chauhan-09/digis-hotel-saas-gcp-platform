@@ -1,0 +1,85 @@
+# Prometheus + Alertmanager + Grafana, sized for a laptop (kind) and a small dev cluster.
+crds:
+  enabled: true
+
+# Control-plane components are not scrapeable on kind or GKE: skip them instead of
+# shipping permanently firing "target down" alerts.
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeEtcd: { enabled: false }
+kubeProxy: { enabled: false }
+
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    retentionSize: 4GB
+    # Pick up ServiceMonitors/PrometheusRules from every namespace, not only this release.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 100m, memory: 512Mi }
+      limits: { memory: 1Gi }
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 10m, memory: 64Mi }
+      limits: { memory: 128Mi }
+  config:
+    route:
+      receiver: "null"
+      group_by: ["alertname", "severity"]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      routes:
+        - matchers: ['alertname = "Watchdog"']
+          receiver: "null"
+        - matchers: ['severity = "page"']
+          receiver: oncall-page
+        - matchers: ['severity = "ticket"']
+          receiver: team-ticket
+    inhibit_rules:
+      # While the fast-burn page fires, don't also open the slow-burn ticket for the same SLO.
+      - source_matchers: ['severity = "page"']
+        target_matchers: ['severity = "ticket"']
+        equal: ["slo"]
+    receivers:
+      - name: "null"
+      # Wire the real integrations here, with keys mounted from a Secret, e.g.
+      #   pagerduty_configs: [{ routing_key_file: /etc/alertmanager/secrets/pd/key }]
+      #   slack_configs:     [{ api_url_file: /etc/alertmanager/secrets/slack/url, channel: "#hotel-alerts" }]
+      - name: oncall-page
+      - name: team-ticket
+
+grafana:
+  admin:
+    existingSecret: grafana-admin      # created by kind/bootstrap.sh, never committed
+    userKey: admin-user
+    passwordKey: admin-password
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      url: http://loki.monitoring.svc:3100
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }

@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: policies
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: hotel-platform
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kyverno
+  source:
+    repoURL: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform
+    targetRevision: main
+    path: deploy/policies
+    directory:
+      exclude: kyverno-values.yaml
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

@@ -1,0 +1,44 @@
+global:
+  platform: gcp
+  nodeSelector:
+    pool: apps
+gcp:
+  projectId: your-gcp-project-prod
+  cloudSqlConnectionName: your-gcp-project-prod:europe-west1:hotel-prod-pg
+  serviceAccounts:
+    api: hotel-prod-api@your-gcp-project-prod.iam.gserviceaccount.com
+    worker: hotel-prod-worker@your-gcp-project-prod.iam.gserviceaccount.com
+database:
+  maxConnections: 200
+pubsub:
+  project: your-gcp-project-prod
+secrets:
+  externalSecret:
+    enabled: true
+guestApi:
+  image:
+    repository: europe-west1-docker.pkg.dev/your-gcp-project-prod/hotel/guest-api
+    tag: "0.1.0"
+  hpa:
+    minReplicas: 3
+    maxReplicas: 12
+  dbPoolMax: 10
+  rateLimit:
+    rps: 30
+    burst: 60
+  resources:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits: { cpu: "1", memory: 512Mi }
+worker:
+  image:
+    repository: europe-west1-docker.pkg.dev/your-gcp-project-prod/hotel/pms-sync-worker
+    tag: "0.1.0"
+  replicas: 3
+  dbPoolMax: 5
+  pmsBaseUrl: https://pms.example.com
+simulator:
+  enabled: false
+postgres:
+  enabled: false
+pubsubEmulator:
+  enabled: false

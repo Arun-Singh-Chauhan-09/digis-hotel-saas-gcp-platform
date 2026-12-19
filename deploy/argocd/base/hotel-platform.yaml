@@ -1,0 +1,39 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: hotel-platform
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: hotel-platform
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: hotel
+  source:
+    repoURL: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform
+    targetRevision: main
+    path: deploy/helm/hotel-platform
+    helm:
+      releaseName: hotel-platform
+      valueFiles:
+        - values.yaml
+        - values-local.yaml
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/warn: restricted
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

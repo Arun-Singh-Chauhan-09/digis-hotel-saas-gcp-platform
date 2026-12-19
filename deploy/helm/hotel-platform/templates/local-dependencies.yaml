@@ -1,0 +1,221 @@
+{{- /* Local-only stand-ins for Cloud SQL, Pub/Sub and a hotel PMS. */ -}}
+{{- if .Values.postgres.enabled }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+    {{- include "hp.selector" "postgres" | nindent 4 }}
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "hp.selector" "postgres" | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hp.labels" . | nindent 8 }}
+        {{- include "hp.selector" "postgres" | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "hp.podSecurity" . | nindent 8 }}
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image }}
+          args: ["-c", "max_connections={{ .Values.database.maxConnections }}"]
+          ports:
+            - name: pg
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: hotel
+            - name: POSTGRES_DB
+              value: {{ .Values.database.name }}
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name }}
+                  key: POSTGRES_PASSWORD
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "hotel"]
+            periodSeconds: 5
+          securityContext:
+            {{- include "hp.containerSecurity" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.postgres.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ .Values.postgres.storage }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "hp.selector" "postgres" | nindent 4 }}
+  ports:
+    - name: pg
+      port: 5432
+      targetPort: pg
+{{- end }}
+{{- if .Values.pubsubEmulator.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pubsub-emulator
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+    {{- include "hp.selector" "pubsub-emulator" | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "hp.selector" "pubsub-emulator" | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hp.labels" . | nindent 8 }}
+        {{- include "hp.selector" "pubsub-emulator" | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "hp.podSecurity" . | nindent 8 }}
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: emulator
+          image: {{ .Values.pubsubEmulator.image }}
+          command: ["gcloud", "beta", "emulators", "pubsub", "start",
+                    "--host-port=0.0.0.0:8085", "--project={{ .Values.pubsub.project }}",
+                    "--data-dir=/tmp/pubsub"]
+          env:
+            - name: HOME
+              value: /tmp
+            - name: CLOUDSDK_CONFIG
+              value: /tmp/gcloud
+          ports:
+            - name: grpc
+              containerPort: 8085
+          readinessProbe:
+            tcpSocket: { port: grpc }
+            periodSeconds: 5
+          securityContext:
+            {{- include "hp.containerSecurity" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.pubsubEmulator.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pubsub-emulator
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "hp.selector" "pubsub-emulator" | nindent 4 }}
+  ports:
+    - name: grpc
+      port: 8085
+      targetPort: grpc
+{{- end }}
+{{- if .Values.simulator.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pms-simulator
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+    {{- include "hp.selector" "pms-simulator" | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "hp.selector" "pms-simulator" | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hp.labels" . | nindent 8 }}
+        {{- include "hp.selector" "pms-simulator" | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "hp.podSecurity" . | nindent 8 }}
+      containers:
+        - name: pms-simulator
+          image: "{{ .Values.simulator.image.repository }}:{{ .Values.simulator.image.tag }}"
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: GUEST_API_URL
+              value: http://guest-api:8080
+            - name: PMS_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name }}
+                  key: PMS_WEBHOOK_SECRET
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+          securityContext:
+            {{- include "hp.containerSecurity" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.simulator.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pms-simulator
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "hp.selector" "pms-simulator" | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+{{- end }}

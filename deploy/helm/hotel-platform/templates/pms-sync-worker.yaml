@@ -1,0 +1,105 @@
+{{- $v := .Values.worker }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pms-sync-worker
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+    {{- include "hp.selector" "pms-sync-worker" | nindent 4 }}
+spec:
+  replicas: {{ $v.replicas }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "hp.selector" "pms-sync-worker" | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hp.labels" . | nindent 8 }}
+        {{- include "hp.selector" "pms-sync-worker" | nindent 8 }}
+    spec:
+      serviceAccountName: pms-sync-worker
+      securityContext:
+        {{- include "hp.podSecurity" . | nindent 8 }}
+      {{- with .Values.global.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # Gives the subscriber time to finish in-flight messages on SIGTERM (Spot eviction too).
+      terminationGracePeriodSeconds: 45
+      {{- if include "hp.isGcp" . }}
+      initContainers:
+        {{- include "hp.cloudSqlProxy" . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: pms-sync-worker
+          image: "{{ $v.image.repository }}:{{ $v.image.tag }}"
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - name: metrics
+              containerPort: 9000
+          env:
+            {{- include "hp.backendEnv" (list . .Values.gcp.serviceAccounts.worker) | nindent 12 }}
+            - name: PUBSUB_TOPIC
+              value: {{ .Values.pubsub.topic | quote }}
+            - name: PUBSUB_SUBSCRIPTION
+              value: {{ .Values.pubsub.subscription | quote }}
+            - name: PUBSUB_DLQ_TOPIC
+              value: {{ .Values.pubsub.dlqTopic | quote }}
+            - name: PUBSUB_DLQ_SUBSCRIPTION
+              value: {{ .Values.pubsub.dlqSubscription | quote }}
+            - name: PMS_BASE_URL
+              value: {{ $v.pmsBaseUrl | quote }}
+            - name: DB_POOL_MAX
+              value: {{ $v.dbPoolMax | quote }}
+            - name: MAX_ATTEMPTS
+              value: {{ $v.maxAttempts | quote }}
+            - name: MAX_IN_FLIGHT
+              value: {{ $v.maxInFlight | quote }}
+            - name: NACK_DELAY_BASE_S
+              value: {{ ternary "0" "3" (eq .Values.global.platform "gcp") | quote }}
+          startupProbe:
+            tcpSocket: { port: metrics }
+            periodSeconds: 3
+            failureThreshold: 40
+          livenessProbe:
+            httpGet: { path: /metrics, port: metrics }
+            periodSeconds: 15
+          securityContext:
+            {{- include "hp.containerSecurity" . | nindent 12 }}
+          resources:
+            {{- toYaml $v.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pms-sync-worker
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+    {{- include "hp.selector" "pms-sync-worker" | nindent 4 }}
+spec:
+  selector:
+    {{- include "hp.selector" "pms-sync-worker" | nindent 4 }}
+  ports:
+    - name: metrics
+      port: 9000
+      targetPort: metrics
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: pms-sync-worker
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "hp.selector" "pms-sync-worker" | nindent 6 }}

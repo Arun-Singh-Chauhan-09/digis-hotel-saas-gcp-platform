@@ -1,0 +1,41 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: hotel-platform
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: ["guest-api", "pms-sync-worker"]
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+    - port: metrics
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: hotel-platform-slo
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+spec:
+  {{- .Files.Get "rules/slo.rules.yaml" | nindent 2 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hotel-platform-dashboard
+  labels:
+    {{- include "hp.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  hotel-platform.json: |-
+    {{- .Files.Get "dashboards/hotel-platform.json" | nindent 4 }}
+{{- end }}

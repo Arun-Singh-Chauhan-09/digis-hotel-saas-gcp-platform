@@ -1,0 +1,4 @@
+# kind: everything in-cluster, images built locally and loaded with `kind load`.
+global:
+  platform: local
+  imagePullPolicy: Never

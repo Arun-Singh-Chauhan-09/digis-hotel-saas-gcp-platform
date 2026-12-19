@@ -1,0 +1,50 @@
+# promtool test rules deploy/observability/tests/slo_test.yaml
+rule_files:
+  - ../../helm/hotel-platform/rules/slo.rules.yaml
+evaluation_interval: 30s
+
+tests:
+  # 10% of requests fail for over an hour: far above 14.4 x 0.5% = 7.2%, so it pages.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="guest-api",route="/v1/hotels/{hotel_id}/bookings",method="GET",code="500"}'
+        values: '0+10x90'
+      - series: 'http_requests_total{job="guest-api",route="/v1/hotels/{hotel_id}/bookings",method="GET",code="200"}'
+        values: '0+90x90'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: GuestApiErrorBudgetBurnFast
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              slo: availability
+            exp_annotations:
+              summary: guest-api is burning its error budget 14x too fast
+              runbook_url: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform/blob/main/docs/runbooks/guest-api-errors.md
+
+  # 0.1% errors is inside the budget: no page.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="guest-api",route="/x",method="GET",code="500"}'
+        values: '0+1x90'
+      - series: 'http_requests_total{job="guest-api",route="/x",method="GET",code="200"}'
+        values: '0+999x90'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: GuestApiErrorBudgetBurnFast
+        exp_alerts: []
+
+  # A dead-lettered event raises a ticket straight away (no "for").
+  - interval: 1m
+    input_series:
+      - series: 'pms_sync_events_total{job="pms-sync-worker",result="dead_letter"}'
+        values: '0 0 0 1 2 2 2 2 2 2'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: PmsEventsDeadLettered
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+            exp_annotations:
+              summary: PMS events were moved to the dead-letter topic and need a replay
+              runbook_url: https://github.com/Arun-Singh-Chauhan-09/digis-hotel-saas-gcp-platform/blob/main/docs/runbooks/pms-dead-letters.md
