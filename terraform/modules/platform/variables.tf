@@ -20,6 +20,15 @@ variable "billing_account" {
 variable "github_repository" {
   type = string
 }
+variable "github_repository_id" {
+  type = string
+}
+variable "github_owner_id" {
+  type = string
+}
+variable "rbac_security_group" {
+  type = string
+}
 variable "authorized_networks" {
   type = list(object({
     name = string

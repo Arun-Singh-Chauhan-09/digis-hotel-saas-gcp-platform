@@ -11,6 +11,7 @@ locals {
 }
 
 resource "google_pubsub_topic" "events" {
+  # checkov:skip=CKV_GCP_83: Messages carry IDs and versions, not guest PII; Google-managed encryption is sufficient. CMEK is a one-line change if a customer contract requires it.
   project                    = var.project_id
   name                       = var.topic_name
   labels                     = var.labels
@@ -18,6 +19,7 @@ resource "google_pubsub_topic" "events" {
 }
 
 resource "google_pubsub_topic" "dlq" {
+  # checkov:skip=CKV_GCP_83: Same payload as the main topic; see above.
   project                    = var.project_id
   name                       = "${var.topic_name}-dlq"
   labels                     = var.labels

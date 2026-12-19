@@ -1,4 +1,5 @@
 resource "google_artifact_registry_repository" "images" {
+  # checkov:skip=CKV_GCP_84: Container images hold no customer data; Google-managed encryption is sufficient and avoids KMS key cost and rotation overhead.
   project       = var.project_id
   location      = var.region
   repository_id = var.name

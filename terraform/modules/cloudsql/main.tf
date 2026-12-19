@@ -1,12 +1,13 @@
-# Postgres 16 on a private IP only. Apps log in with IAM database authentication
+# Postgres 17 on a private IP only. Apps log in with IAM database authentication
 # through the Cloud SQL Auth Proxy sidecar, so no database password exists anywhere
 # (docs/adr/0003-cloudsql-iam-auth.md).
 
 resource "google_sql_database_instance" "this" {
+  # checkov:skip=CKV2_GCP_13: log_duration logs the duration of every statement, which is noise and Cloud Logging cost at our volume. Slow queries are covered by Query Insights.
   project             = var.project_id
   name                = var.name
   region              = var.region
-  database_version    = "POSTGRES_16"
+  database_version    = "POSTGRES_17"
   deletion_protection = var.deletion_protection
 
   settings {
@@ -21,7 +22,8 @@ resource "google_sql_database_instance" "this" {
     ip_configuration {
       ipv4_enabled                                  = false
       private_network                               = var.network_self_link
-      ssl_mode                                      = "ENCRYPTED_ONLY"
+      # Only clients with a Cloud SQL-issued certificate: in practice, only the Auth Proxy.
+      ssl_mode                                      = "TRUSTED_CLIENT_CERTIFICATE_REQUIRED"
       enable_private_path_for_google_cloud_services = true
     }
 
@@ -80,6 +82,14 @@ resource "google_sql_database_instance" "this" {
     database_flags {
       name  = "log_min_duration_statement"
       value = "-1"
+    }
+    database_flags {
+      name  = "log_hostname"
+      value = "on"
+    }
+    database_flags {
+      name  = "log_error_verbosity"
+      value = "default"
     }
     database_flags {
       name  = "log_statement"

@@ -29,6 +29,10 @@ variable "authorized_networks" {
     error_message = "The control plane must not be open to the whole internet."
   }
 }
+variable "rbac_security_group" {
+  type        = string
+  description = "gke-security-groups@<your-domain>: parent Google Group for Kubernetes RBAC."
+}
 variable "system_machine_type" {
   type    = string
   default = "e2-standard-2"

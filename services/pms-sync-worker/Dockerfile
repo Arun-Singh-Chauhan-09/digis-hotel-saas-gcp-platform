@@ -1,10 +1,10 @@
-FROM python:3.11-slim-bookworm AS build
+FROM python:3.13-slim-trixie AS build
 WORKDIR /src
 COPY requirements.txt .
 RUN pip install --no-cache-dir --target /deps -r requirements.txt
 COPY app/ /out/app/
 
-FROM gcr.io/distroless/python3-debian12:nonroot
+FROM gcr.io/distroless/python3-debian13:nonroot
 WORKDIR /app
 COPY --from=build /deps /deps
 COPY --from=build /out/app /app/app

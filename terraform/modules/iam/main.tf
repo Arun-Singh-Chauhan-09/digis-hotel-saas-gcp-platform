@@ -67,12 +67,18 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   display_name                       = "GitHub OIDC"
 
   attribute_mapping = {
-    "google.subject"       = "assertion.sub"
-    "attribute.repository" = "assertion.repository"
-    "attribute.ref"        = "assertion.ref"
+    "google.subject"                = "assertion.sub"
+    "attribute.repository_id"       = "assertion.repository_id"
+    "attribute.repository_owner_id" = "assertion.repository_owner_id"
   }
-  # Tokens from any other repository or branch are rejected by GCP itself.
-  attribute_condition = "assertion.repository == '${var.github_repository}' && assertion.ref == 'refs/heads/main'"
+  # Repository and owner *names* can be re-registered by someone else after a rename or
+  # deletion, so the trust is pinned to GitHub's immutable numeric IDs plus the exact
+  # subject (this repo, main branch). Tokens from anywhere else are rejected by GCP.
+  attribute_condition = join(" && ", [
+    "assertion.sub == 'repo:${var.github_repository}:ref:refs/heads/main'",
+    "assertion.repository_id == '${var.github_repository_id}'",
+    "assertion.repository_owner_id == '${var.github_owner_id}'",
+  ])
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
@@ -88,7 +94,7 @@ resource "google_service_account" "ci" {
 resource "google_service_account_iam_member" "ci_federation" {
   service_account_id = google_service_account.ci.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository_id/${var.github_repository_id}"
 }
 
 # CI may push images to this one repository and nothing else.

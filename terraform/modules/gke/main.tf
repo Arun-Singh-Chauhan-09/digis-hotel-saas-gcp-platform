@@ -22,6 +22,8 @@ resource "google_project_iam_member" "nodes" {
 }
 
 resource "google_container_cluster" "this" {
+  # checkov:skip=CKV_GCP_12: Dataplane V2 (ADVANCED_DATAPATH) enforces NetworkPolicy natively; the legacy network_policy block conflicts with it.
+  # checkov:skip=CKV_GCP_69: The default node pool is removed; every real node pool sets workload_metadata_config mode GKE_METADATA.
   project             = var.project_id
   name                = var.name
   location            = var.zone
@@ -61,6 +63,12 @@ resource "google_container_cluster" "this" {
 
   workload_identity_config {
     workload_pool = "${var.project_id}.svc.id.goog"
+  }
+
+  # Kubernetes RBAC bound to Google Groups, so access follows team membership
+  # (joiner/leaver handled in one place) instead of individual user grants.
+  authenticator_groups_config {
+    security_group = var.rbac_security_group
   }
 
   master_auth {

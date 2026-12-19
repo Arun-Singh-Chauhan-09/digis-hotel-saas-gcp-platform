@@ -1,13 +1,13 @@
 # Build stage: install dependencies into a plain directory.
-# Python 3.11 matches the interpreter inside distroless/python3-debian12.
-FROM python:3.11-slim-bookworm AS build
+# Python 3.13 matches the interpreter inside distroless/python3-debian13.
+FROM python:3.13-slim-trixie AS build
 WORKDIR /src
 COPY requirements.txt .
 RUN pip install --no-cache-dir --target /deps -r requirements.txt
 COPY app/ /out/app/
 
 # Runtime stage: no shell, no package manager, non-root user (65532).
-FROM gcr.io/distroless/python3-debian12:nonroot
+FROM gcr.io/distroless/python3-debian13:nonroot
 WORKDIR /app
 COPY --from=build /deps /deps
 COPY --from=build /out/app /app/app

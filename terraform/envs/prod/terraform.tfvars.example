@@ -1,5 +1,6 @@
 project_id      = "your-gcp-project"
 billing_account = "000000-000000-000000"
+rbac_security_group = "gke-security-groups@example.com"
 authorized_networks = [
   { name = "office-vpn", cidr = "203.0.113.0/24" },
 ]

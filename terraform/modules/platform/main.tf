@@ -42,6 +42,7 @@ module "gke" {
   network_id          = module.network.network_id
   subnet_id           = module.network.subnet_id
   authorized_networks = var.authorized_networks
+  rbac_security_group = var.rbac_security_group
   apps_spot           = var.apps_spot
   apps_min_nodes      = var.apps_min_nodes
   apps_max_nodes      = var.apps_max_nodes
@@ -72,6 +73,8 @@ module "iam" {
   region                 = var.region
   name                   = local.name
   github_repository      = var.github_repository
+  github_repository_id   = var.github_repository_id
+  github_owner_id        = var.github_owner_id
   registry_repository_id = module.registry.repository_id
   workloads = {
     api = {

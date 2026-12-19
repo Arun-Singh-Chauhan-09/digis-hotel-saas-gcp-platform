@@ -33,6 +33,25 @@ resource "google_compute_subnetwork" "nodes" {
   }
 }
 
+# Lowest-priority deny with logging: anything not explicitly allowed (GKE creates its own
+# higher-priority rules for control plane -> nodes) is dropped and visible in the logs.
+resource "google_compute_firewall" "deny_all_ingress" {
+  project   = var.project_id
+  name      = "${var.name}-deny-all-ingress"
+  network   = google_compute_network.this.name
+  direction = "INGRESS"
+  priority  = 65534
+
+  deny {
+    protocol = "all"
+  }
+  source_ranges = ["0.0.0.0/0"]
+
+  log_config {
+    metadata = "EXCLUDE_ALL_METADATA"
+  }
+}
+
 resource "google_compute_router" "this" {
   project = var.project_id
   name    = "${var.name}-router"
