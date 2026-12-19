@@ -1,0 +1,7 @@
+# Runtime dependencies. Lower bounds are pinned to versions without known HIGH CVEs;
+# Dependabot raises them, and the Trivy image gate fails the build if a CVE slips in.
+fastapi>=0.120,<1
+uvicorn>=0.34,<1
+psycopg[binary,pool]>=3.2,<4
+google-cloud-pubsub>=2.29,<3
+prometheus-client>=0.21,<1
