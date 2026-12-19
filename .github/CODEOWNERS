@@ -1,0 +1,6 @@
+# Two-person rule for the risky paths: infrastructure, CI and policy changes need a
+# DevOps-team review before merge (enforced with branch protection).
+*                      @Arun-Singh-Chauhan-09
+/terraform/            @Arun-Singh-Chauhan-09
+/.github/workflows/    @Arun-Singh-Chauhan-09
+/deploy/policies/      @Arun-Singh-Chauhan-09

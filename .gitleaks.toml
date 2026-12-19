@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Placeholders and example values, not secrets"
+paths = ['''terraform/envs/.*/terraform\.tfvars\.example''']

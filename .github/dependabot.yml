@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directories: ["/services/guest-api", "/services/pms-sync-worker", "/services/pms-simulator"]
+    schedule: { interval: weekly }
+    groups:
+      python: { patterns: ["*"] }
+  - package-ecosystem: docker
+    directories: ["/services/guest-api", "/services/pms-sync-worker", "/services/pms-simulator"]
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: terraform
+    directories: ["/terraform/envs/dev", "/terraform/envs/prod"]
+    schedule: { interval: weekly }

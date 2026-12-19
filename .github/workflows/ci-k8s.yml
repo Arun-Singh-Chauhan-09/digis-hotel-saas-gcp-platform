@@ -1,0 +1,63 @@
+name: kubernetes
+
+on:
+  push:
+    branches: [main]
+    paths: ["deploy/**", ".github/workflows/ci-k8s.yml"]
+  pull_request:
+    paths: ["deploy/**", ".github/workflows/ci-k8s.yml"]
+
+permissions:
+  contents: read
+
+env:
+  CHART: deploy/helm/hotel-platform
+  KUBECONFORM_VERSION: v0.6.7
+
+jobs:
+  manifests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Install kubeconform
+        run: |
+          curl -sSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar xz -C /usr/local/bin kubeconform
+      - name: helm lint + render every environment
+        run: |
+          mkdir -p out
+          for v in local dev prod; do
+            helm lint "$CHART" -f "$CHART/values-$v.yaml"
+            helm template hotel-platform "$CHART" -f "$CHART/values-$v.yaml" --namespace hotel > "out/chart-$v.yaml"
+          done
+          kubectl kustomize deploy/argocd/overlays/local > out/argocd-local.yaml
+          kubectl kustomize deploy/argocd/overlays/dev > out/argocd-dev.yaml
+          cp deploy/argocd/root-*.yaml deploy/platform/external-secrets/*.yaml out/
+          for f in deploy/policies/*.yaml; do
+            [ "$(basename "$f")" = kyverno-values.yaml ] || cp "$f" out/
+          done
+      - name: kubeconform (strict, with CRD schemas)
+        run: |
+          kubeconform -strict -summary -kubernetes-version 1.31.0 \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            out/
+      - name: connection-budget guard rejects an unsafe config
+        run: |
+          if helm template t "$CHART" --set guestApi.hpa.enabled=false \
+               --set guestApi.replicas=8 --set guestApi.dbPoolMax=10 2> err.txt > /dev/null; then
+            echo "guard did not fire"; exit 1
+          fi
+          grep "DB connection budget exceeded" err.txt
+
+  alert-rules:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: promtool check + unit tests
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w --entrypoint promtool prom/prometheus:v3.5.0 \
+            check rules deploy/helm/hotel-platform/rules/slo.rules.yaml
+          docker run --rm -v "$PWD:/w" -w /w --entrypoint promtool prom/prometheus:v3.5.0 \
+            test rules deploy/observability/tests/slo_test.yaml

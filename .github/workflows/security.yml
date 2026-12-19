@@ -1,0 +1,31 @@
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1"   # weekly: new CVEs appear without any code change
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # scan the full history, not just the last commit
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  trivy-config:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Misconfiguration scan (Dockerfiles, Helm chart, Kubernetes YAML)
+        run: |
+          docker run --rm -v "$PWD:/repo" aquasec/trivy:0.58.1 config \
+            --exit-code 1 --severity HIGH,CRITICAL --skip-dirs /repo/terraform /repo
