@@ -26,7 +26,7 @@ jobs:
       run:
         working-directory: services/${{ matrix.service }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -52,7 +52,7 @@ jobs:
     env:
       IMAGE: hotel/${{ matrix.service }}:${{ github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build
         run: docker build -t "$IMAGE" services/${{ matrix.service }}
       - name: Trivy gate (HIGH/CRITICAL with a fix available fails the build)
