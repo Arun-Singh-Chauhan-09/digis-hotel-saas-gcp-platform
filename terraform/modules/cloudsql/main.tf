@@ -1,4 +1,4 @@
-# Postgres 17 on a private IP only. Apps log in with IAM database authentication
+# Postgres 18 on a private IP only. Apps log in with IAM database authentication
 # through the Cloud SQL Auth Proxy sidecar, so no database password exists anywhere
 # (docs/adr/0003-cloudsql-iam-auth.md).
 
@@ -7,7 +7,7 @@ resource "google_sql_database_instance" "this" {
   project             = var.project_id
   name                = var.name
   region              = var.region
-  database_version    = "POSTGRES_17"
+  database_version    = "POSTGRES_18"
   deletion_protection = var.deletion_protection
 
   settings {
@@ -19,10 +19,11 @@ resource "google_sql_database_instance" "this" {
     disk_autoresize   = true
     user_labels       = var.labels
 
+    # Private IP only, and only clients with a Cloud SQL-issued certificate may connect:
+    # in practice, only the Auth Proxy.
     ip_configuration {
       ipv4_enabled                                  = false
       private_network                               = var.network_self_link
-      # Only clients with a Cloud SQL-issued certificate: in practice, only the Auth Proxy.
       ssl_mode                                      = "TRUSTED_CLIENT_CERTIFICATE_REQUIRED"
       enable_private_path_for_google_cloud_services = true
     }

@@ -7,7 +7,7 @@ modules/
   platform/   composition used by both environments
   network/    VPC-native subnet, Cloud NAT, private service access
   gke/        zonal GKE Standard, private nodes, Workload Identity, Dataplane V2, Spot pool
-  cloudsql/   Postgres 16, private IP, IAM database auth, pgaudit
+  cloudsql/   Postgres 18, private IP, IAM database auth, pgaudit
   pubsub/     pms-events topic, retry policy, dead-letter topic + subscription
   registry/   Artifact Registry with immutable tags and cleanup policies
   iam/        per-workload GSAs, Workload Identity bindings, GitHub OIDC federation

@@ -81,7 +81,7 @@ simulator:
 
 postgres:
   enabled: true
-  image: docker.io/library/postgres:17.2-alpine
+  image: docker.io/library/postgres:18.1-alpine
   storage: 1Gi
   resources:
     requests: { cpu: 100m, memory: 256Mi }
