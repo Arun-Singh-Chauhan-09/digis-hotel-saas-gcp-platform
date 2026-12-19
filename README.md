@@ -65,7 +65,28 @@ Each failure path also has a unit test, so the logic is proven in CI even withou
 The CI gates caught real problems while this repo was built. Each one was fixed, not
 muted. See the commit history for details.
 
-<!-- FOUND_BY_PIPELINE -->
+1. **Trivy: 48 HIGH CVEs in the base image.** All three images were built on
+   `distroless/python3-debian12`, which carried known-fixed CVEs in glibc (a privilege
+   escalation), expat and krb5. The Python dependencies themselves had no findings.
+   Moving the builder and runtime to Debian 13 (`python:3.13-slim-trixie`,
+   `distroless/python3-debian13`) cleared all 48 with no ignore rules.
+2. **Checkov: 13 of 101 checks failed.** 7 were fixed in code and 6 are skipped, each
+   with a written reason next to the resource:
+   - *Fixed:* Cloud SQL now accepts only clients with a Cloud SQL-issued certificate,
+     which in practice means only the Auth Proxy. Also fixed: `log_hostname` and
+     `log_error_verbosity`, GKE RBAC through Google Groups, and an explicit logged
+     deny-all ingress firewall.
+   - *Skipped on purpose:* the legacy `network_policy` block (Dataplane V2 enforces
+     NetworkPolicy natively), the metadata-server check on the removed default node pool,
+     CMEK for Pub/Sub and Artifact Registry (no guest data in either), and `log_duration`
+     (logs every statement: noise and cost).
+3. **Checkov: the GitHub OIDC trust was matched on repository *name*.** A name can be
+   registered again by someone else after a rename or deletion, so the Workload Identity
+   provider now also checks GitHub's immutable numeric repository and owner IDs and the
+   exact subject (`repo:...:ref:refs/heads/main`).
+4. **Checkov: "use the latest Postgres major version" failed twice.** Moving to 17 was
+   still flagged, so Cloud SQL and the local Postgres both run 18. That is a reminder to
+   check the provider's current versions, not to rely on memory.
 
 ## Security, built in
 
