@@ -1,6 +1,6 @@
 # Build stage: install dependencies into a plain directory.
 # Python 3.13 matches the interpreter inside distroless/python3-debian13.
-FROM python:3.13-slim-trixie AS build
+FROM python:3.15-slim-trixie AS build
 WORKDIR /src
 COPY requirements.txt .
 RUN pip install --no-cache-dir --target /deps -r requirements.txt
